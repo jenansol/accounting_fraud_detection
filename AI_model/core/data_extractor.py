@@ -1,11 +1,16 @@
 import psycopg2
 import pandas as pd
+from dotenv import load_dotenv
 import os
 
-db_name = os.environ('odoo_db_name')
-user = os.environ('odoo_db_user')
-password = os.environ('odoo_db_password')
-host = os.environ('odoo_db_host')
+load_dotenv()
+
+db_name = os.environ.get('odoo_db_name')
+user = os.environ.get('odoo_db_user')
+password = os.environ.get('odoo_db_password')
+host = os.environ.get('odoo_db_host')
+print(password,"passworrrrrrrrrrrrrrred")
+print(user,"passworrrrrrrrrrrrrrred")
 
 
 def extract_accounting_data():

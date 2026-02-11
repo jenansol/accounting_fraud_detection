@@ -18,10 +18,10 @@ def create_features(df):
     # Invoice hour
     df["invoice_hour"] = df["create_date"].dt.hour
 
-    # Late night flag
+    # late night
     df["is_late_hour"] = np.where(df["invoice_hour"] >= 22, 1, 0)
 
-    # Weekend flag
+    # weekend flag
     df["is_weekend"] = np.where(
         df["invoice_date"].dt.weekday >= 5, 1, 0
     )
@@ -30,7 +30,7 @@ def create_features(df):
     vendor_avg = df.groupby("vendor_id")["amount_total"].transform("mean")
     df["amount_deviation"] = df["amount_total"] / (vendor_avg + 1)
 
-    # High frequency vendor (last 30 days)
+    # high frequency vendor (last 30 days)
     df["invoice_month"] = df["invoice_date"].dt.to_period("M")
     monthly_count = df.groupby(
         ["vendor_id", "invoice_month"]

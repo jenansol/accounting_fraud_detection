@@ -1,5 +1,5 @@
-from data_extractor import extract_accounting_data
-from feature_engineering import create_features
+from core.data_extractor import extract_accounting_data
+from core.feature_engineering import create_features
 
 def build_training_dataset():
 
