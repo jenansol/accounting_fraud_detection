@@ -6,6 +6,7 @@ model = get_model()
 
 def predict_invoice(invoice_data):
 
+    # convert API request to dataframe
     df = pd.DataFrame([invoice_data.dict()])
 
     features = create_features(df)
