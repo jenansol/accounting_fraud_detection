@@ -1,50 +1,97 @@
+# this should include the feature extraction techniques i will use to train the model
 import pandas as pd
 import numpy as np
 
 def create_features(df):
+    print("dataframe:",df)
+    # we should not modify the original dataset
 
-    df = df.copy()
-
-    # Convert dates
     df["invoice_date"] = pd.to_datetime(df["invoice_date"])
     df["create_date"] = pd.to_datetime(df["create_date"])
     df["vendor_create_date"] = pd.to_datetime(df["vendor_create_date"])
 
-    # Vendor age
+    df = df.sort_values(["vendor_id", "create_date"])
+
     df["vendor_age_days"] = (
-        df["invoice_date"] - df["vendor_create_date"]
+        df["create_date"] - df["vendor_create_date"]
     ).dt.days
 
-    # Invoice hour
+    # avoid negative values
+    df["vendor_age_days"] = df["vendor_age_days"].clip(lower=0)
+
+    df["is_new_vendor"] = np.where(df["vendor_age_days"] < 30, 1, 0)
+
     df["invoice_hour"] = df["create_date"].dt.hour
 
-    # late night
-    df["is_late_hour"] = np.where(df["invoice_hour"] >= 22, 1, 0)
-
-    # weekend flag
-    df["is_weekend"] = np.where(
-        df["invoice_date"].dt.weekday >= 5, 1, 0
+    # late hour: 10PM–6AM
+    df["is_late_hour"] = np.where(
+        (df["invoice_hour"] >= 22) | (df["invoice_hour"] <= 6),
+        1, 0
     )
 
-    # Vendor average amount
-    vendor_avg = df.groupby("vendor_id")["amount_total"].transform("mean")
-    df["amount_deviation"] = df["amount_total"] / (vendor_avg + 1)
+    # weekend flag , it should be improved based on the company and the country
+    df["is_weekend"] = np.where(
+        df["create_date"].dt.weekday >= 5,
+        1, 0
+    )
 
-    # high frequency vendor (last 30 days)
-    df["invoice_month"] = df["invoice_date"].dt.to_period("M")
-    monthly_count = df.groupby(
-        ["vendor_id", "invoice_month"]
-    )["invoice_id"].transform("count")
+    # expanding mean
+    df["vendor_avg_past"] = (
+        df.groupby("vendor_id")["amount_total"]
+        .apply(lambda x: x.shift(1).expanding().mean())
+        .reset_index(level=0, drop=True)
+    )
 
-    df["high_frequency"] = np.where(monthly_count > 10, 1, 0)
+    df["vendor_std_past"] = (
+        df.groupby("vendor_id")["amount_total"]
+        .apply(lambda x: x.shift(1).expanding().std())
+        .reset_index(level=0, drop=True)
+    )
+
+    df["vendor_avg_past"] = df["vendor_avg_past"].fillna(df["amount_total"])
+    df["vendor_std_past"] = df["vendor_std_past"].fillna(1)
+
+    # z-score deviationz
+    df["amount_zscore"] = (
+        (df["amount_total"] - df["vendor_avg_past"]) /
+        (df["vendor_std_past"] + 1)
+    )
+
+    def rolling_count(group):
+        group = group.set_index("create_date")
+        return group["invoice_id"].rolling("30D").count()
+
+    rolling_series = (
+        df.groupby("vendor_id")
+        .apply(rolling_count)
+        .reset_index(level=0, drop=True)
+    )
+
+    # df["rolling_30d_count"] = rolling_series.reset_index(drop=True)
+    #
+    # df["high_frequency"] = (df["rolling_30d_count"] > 10).astype(int)
+    #
+    # df["high_frequency"] = np.where(
+    #     df["rolling_30d_count"] > 10,
+    #     1, 0
+    # )   comment this until I have large dataset
+
+
+    df["is_round_amount"] = np.where(
+        df["amount_total"] % 100 == 0,
+        1, 0
+    )
 
     feature_columns = [
         "amount_total",
         "vendor_age_days",
+        "is_new_vendor",
         "is_late_hour",
         "is_weekend",
-        "amount_deviation",
-        "high_frequency"
+        "amount_zscore",
+        # "rolling_30d_count",
+        # "high_frequency",
+        "is_round_amount"
     ]
 
     return df[feature_columns]
